@@ -64,7 +64,7 @@ Notebook flow:
 | Part 4: Data Export and Validation | Can the results be audited and reused? | RAW, CLEANED, EXCEPTION, REPORT data |
 | Closing | What are the implications for management? | Conclusions, recommendations, limitations |
 
-Cleaning principle: original data is never altered, problems are marked through `flag_*` columns, and the safe version of a value is stored in a `*_clean` column. Only **7,091 trips (2.2%)** with negative distance or negative booking-to-meter delay are excluded and recorded in the exception file. No rows are deleted from the other tables.
+Cleaning principle: original data is never altered, problems are marked through `flag_*` columns, and the safe version of a value is stored in a `*_clean` column. The **7,091 trips (2.2%)** with negative distance or negative booking-to-meter delay are **kept**: only the wrong value is blanked in its `*_clean` column, and the trip is recorded in the exception file with its treatment. No rows are deleted from any table (switch `EXCLUDE_NEGATIVE_METER_TRIPS` in the notebook runs the exclusion version as a sensitivity check).
 
 How to run:
 1. Install dependencies: `pandas numpy pymysql python-dotenv scipy statsmodels matplotlib jupyter`.
@@ -78,27 +78,32 @@ How to run:
 
 | Key finding | Key figures |
 |---|---|
-| **Failed requests are concentrated in the CBD at peak hours** | Overall, 93.30% of requests are fulfilled and 6.70% fail (19,397 of 289,622). CBD at 07:00–08:59 and 17:00–18:59 fails **36.6%** (5.5% at other hours in the same zone). These four hours are only 14.3% of requests but 45.6% of failures. |
+| **Failed requests are concentrated in the CBD at failure-peak hours** | Overall, 93.30% of requests are fulfilled and 6.70% fail (19,397 of 289,622). CBD at 07:00–08:59 and 17:00–18:59 fails **36.6%** (5.5% at other hours in the same zone). These four hours are only 7.1% of CBD requests but 38.5% of CBD failures. Excess failures: about 6,346 requests, roughly Rp 339.5 million in the CBD (Rp 375.9 million across all zones) over three months, an illustrative upper bound. |
+| **Morning and evening fail for different reasons** | Morning (07–08): many drivers on duty (about 1,480–2,030, time-weighted) but only about 5% busy, yet 22% of requests fail, so it is a positioning problem. Evening: drivers on duty fall from 865 (16:00) to 351 (17:00) and 163 (18:00) while evening shifts start only at 18–22, a shift-gap problem. Hour 18 is a positioning problem too (18.8% busy, 22.1% failed). About 69.5% of failures are "No Driver". |
 | **Busy does not mean failing** | The busiest hours (12:00–16:59) fail only 4.08%. Waiting time is flat (median 5.0 minutes), so a failure means a lost request, not a longer wait. |
-| **Drivers are very idle** | On average **1.26 trips per shift**, **30.6% of shifts with no trips**, **9.4%** utilization, and only 0.35% of shifts reach 6 trips. |
-| **The strongest cause of idleness is location, not pool** | Zone explains 9.7% of the variation in trips per shift. Airport has 21.8% of shifts but only 12.6% of requests (51% of Airport shifts have no trips, vs 19% in the CBD). After controlling for zone, pool adds nothing (p = 0.62). |
+| **Drivers are very idle** | On average **1.26 trips per shift**, **30.6% of shifts with no trips**, **9.4%** utilization, and only 0.35% of shifts reach 6 trips. At 20% utilization, only 47.2% of current shift hours would be needed (illustrative what-if). |
+| **The strongest observed factor for idleness is location, not pool** | Zone explains 9.7% of the variation in trips per shift (about 90% is unexplained); the zone is partly endogenous, so the effect is likely overstated. Airport has 21.8% of shifts but only 12.6% of requests (51% of Airport shifts have no trips, vs 19% in the CBD). After controlling for zone, pool adds nothing (F-test p = 0.62). |
 | **Low trip rate, but no proven decline** | No trend over 12 full weeks; the decline mentioned in the brief cannot be confirmed. |
-| **The Airport eVoucher pattern needs verification** | **65.9%** of Airport eVoucher trips occur at night or on weekends, vs **22.6%** for Non-B2B trips, uniform across 200 companies. |
-| **eVoucher by pickup zone shows no sign of fraud** | 66.4% of eVoucher trips are picked up outside the CBD, almost the same as other customers (61.7%). Fares are not more often high and no company stands out. The CBD-only rule is unconfirmed and destination zone is unavailable. |
-| **Meter data quality affects the numbers** | After excluding 7,091 trips, 0.38% of trips with unreliable distance still inflate the average distance by about 18%. |
+| **The Airport eVoucher pattern needs verification** | **65.9%** of Airport eVoucher trips occur at night or on weekends, vs **22.6%** for Non-B2B Airport trips (8,134 trips), uniform across 200 companies. A signal to verify, not proof of misuse. |
+| **Street Hail trips paid by eVoucher without a booking** | **5,220 trips (11.1% of Street Hail trips)** are paid by eVoucher with no booking record, so they cannot be matched to a client. This does not depend on any zone rule. |
+| **eVoucher by pickup zone** | 66.4% of eVoucher trips are picked up outside the CBD, close to other customers (61.7%). The brief gives no zone or time rule for eVoucher, so this is descriptive only and not a measure of violations. |
+| **Meter data quality affects the numbers** | The 7,091 negative-value trips are kept with the wrong value blanked; unreliable distances are also blanked. Without this, average distance is inflated by about 18% (figure from the earlier run; re-check after re-running). |
 
 ### 5.2 Actionable Recommendation
 
 KPI baselines come from this data, while target values are set by management. All recommendations are proposals for trials or verification, not causal conclusions.
 
-| # | Recommendation | KPI (baseline) | Priority | Owner |
-|---|---|---|---|---|
-| 1 | **Pilot clock-in/clock-out scheduling** so more drivers are in the CBD at 07:00–08:59 and 17:00–18:59, with a control group | CBD failure rate in those four hours (36.6%); drivers on duty per hour | **High** | Operations |
-| 2 | **Verify weekend/night Airport eVoucher trips**: request client travel policies, require a trip reason, review a random sample; confirm the CBD zone rule and request destination zone data | Share of weekend/night Airport eVoucher trips (65.9%) | **High** | Finance |
-| 3 | **Pilot moving some Airport shifts (especially PL-CGK) to the CBD** at peak hours | Shifts with no trips (30.6%; Airport 51.1%); trips per shift (1.26) | Medium | Operations |
-| 4 | **Set a baseline and target for trip rate**, monitor weekly by pool and zone; do not use the 6-trip flag as a KPI | Trips per driver-day (1.26); idle share (~90%) | Medium | Operations |
-| 5 | **Evaluate pools by zone-adjusted trip rate** | Gap in trips per shift versus each pool's expected value | Medium | Operations |
-| 6 | **Review the number of afternoon shifts against afternoon demand** | Afternoon trips per shift (1.01 vs 1.31 morning) | Low–Medium | Operations |
-| 7 | **Add meter data validation** at input and require a booking reference for eVoucher use | 2.2% of trips excluded; 0.38% unreliable distance | Low–Medium | Finance |
+| # | Recommendation | Parameter → target → impact | KPI (baseline) | Priority | Owner |
+|---|---|---|---|---|---|
+| 1a | **Evening: advance the start of some evening shifts** from 18–22 toward about 16:00, starting with CBD-heavy pools (PL-MPG, PL-KJT, PL-KLG); the number of shifts is unchanged | 4-week pilot with control pools → CBD failure at 17–18 toward 5.5% → upper bound about 6,346 requests / Rp 340 million per 3 months | CBD failure 36.6%; drivers on duty at 17:00 (351) and 18:00 (163) | **High** | Operations |
+| 1b | **Morning: pre-position drivers clocking in at 05–07 directly to the CBD** (no extra drivers needed) | 4-week pilot with control pools → CBD failure at 07–08 toward 5.5% → part of the same upper bound | CBD failure at 07–08 (about 22%); morning utilization (about 5%) | **High** | Operations |
+| 2 | **Audit weekend/night Airport eVoucher trips**: start with the 181 trips that have both high fare and high fare per km, add a random sample of the 8,134; require a flight number or trip reason | Rule: reason required; if over 10% of the sample is undocumented, widen the audit → value under review about 24.3% of B2B fare | Share of weekend/night Airport eVoucher trips (65.9%); % with documented reason | **High** | Finance |
+| 3 | **Move some Airport shifts to the CBD**, starting with PL-CGK (644 drivers) | Airport shift share 21.8% toward 12.6% → PL-CGK trips per shift 0.97 toward about 1.25 (to be tested in a pilot) | Shifts with no trips (30.6%; Airport 51.1%); PL-CGK trips per shift (0.97) | Medium | Operations |
+| 4 | **Set a baseline and target for trip rate**, monitor weekly by pool and zone; do not use the 6-trip flag as a KPI | Airport 0.67 toward about 1.25 trips per shift, or the 20% utilization what-if as a capacity reference | Trips per driver-day (1.26); idle share (~90%) | Medium | Operations |
+| 5 | **Evaluate pools by zone-adjusted trip rate** | Review pools below −0.1 trip per shift versus expected | Gap in trips per shift versus each pool's expected value | Medium | Operations |
+| 6 | **Validate meter data at input** (reject negative distance, above 500 km or below 1 km, negative booking-to-meter delay) | Invalid records toward 0% | 7,091 trips (2.2%) with negative values | Low–Medium | Data Engineering / IT |
+| 7 | **Require a booking reference for eVoucher payment**, including Street Hail | 0 Street Hail trips paid by eVoucher without a booking | 5,220 such trips (11.1% of Street Hail) | Medium | Finance |
 
-**Limitations:** only three months of data; results are associative; failed requests carry no driver or company information and Street Hail demand is not visible; the definition of "unusual time" and the 500 km / 1 km distance thresholds are analysis assumptions; the 6-trip target in `ritase_target_met` is not defined in the brief.
+Pilot parameters, targets and impact figures are initial proposals and illustrative upper bounds, not forecasts.
+
+**Limitations:** only three months of data; results are associative; failed requests carry no driver or company information and Street Hail demand is not visible; the definition of "unusual time", the 500 km / 1 km distance thresholds and the 15-minute timing tolerance are analysis assumptions; the brief gives no eVoucher zone or time rule, so violations cannot be measured; the 6-trip target in `ritase_target_met` is not defined in the brief; shifts of the same driver are not independent (driver-clustered standard errors are used as a robustness check); the dominant zone is partly endogenous; some text figures come from an earlier run and should be re-checked after re-running the notebook.
